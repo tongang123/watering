@@ -7,16 +7,16 @@
 #include <WiFiClient.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
-#include <WiFiManager.h> // https://github.com/tzapu/WiFiManager
 #include <ArduinoJson.h> // Ensure you have the ArduinoJson library installed
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
 
-// WiFi credentials are now managed dynamically using WiFiManager captive portal
+// WiFi Credentials - CHANGE THESE FOR YOUR NETWORK
+const char* ssid = "Kuroserk";
+const char* password = "kak@2025";
 
 // Custom Laravel API Server URL
-// Replace 192.168.1.100 with the actual IP address of your computer!
-// Both your computer and ESP32 must be on the same local WiFi network.
+// Using your computer's current local Wi-Fi IP address (192.168.1.131)
 const char* server_url = "http://192.168.1.131/watering/public/api/device/sync"; 
 
 // Telegram Credentials
@@ -26,7 +26,7 @@ const char* TELEGRAM_CHAT_ID = "1764526975";
 // Pin definitions
 const int SOIL_MOISTURE_PIN = 32;  // Analog input
 const int RAIN_SENSOR_PIN   = 33;  // Digital input
-const int WATER_LEVEL_PIN   = 12;  // Digital input (Water level sensor)
+const int WATER_LEVEL_PIN   = 14;  // Digital input (Water level sensor)
 const int PUMP_RELAY_PIN    = 26;  // Digital output (Pump relay)
 
 // Relay logic (Active High)
@@ -88,23 +88,14 @@ void setup() {
   Serial.println("=========================================");
   Serial.println();
   
-  // WiFiManager local initialization.
-  WiFiManager wm;
+  // Connect to WiFi network
+  Serial.printf("Connecting to WiFi: %s...\n", ssid);
+  WiFi.begin(ssid, password);
   
-  // Set configuration portal timeout to 3 minutes (180 seconds)
-  // so the ESP32 doesn't block indefinitely if power cycled during a power outage.
-  wm.setConfigPortalTimeout(180);
-
-  Serial.println("Starting WiFiManager connection process...");
-  
-  // Automatically connect using saved credentials,
-  // or start an Access Point named "SmartWateringAP"
-  if (!wm.autoConnect("SmartWateringAP")) {
-    Serial.println("Failed to connect to WiFi and config portal timed out. Restarting...");
-    delay(3000);
-    ESP.restart();
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
   }
-
   Serial.println("\nWiFi Connected successfully!");
   Serial.print("ESP32 IP Address: ");
   Serial.println(WiFi.localIP());
@@ -128,8 +119,6 @@ void loop() {
   bool tankEmpty = (waterRaw == LOW);
   
   // Send Telegram alerts on sensor transition events (One-shot triggers)
-  // [Note: Offloaded to Laravel Server to prevent duplicate alerts and ESP32 SSL brownouts]
-  /*
   if (isRaining && !rainAlertSent) {
     sendTelegramAlert("Now it's raining.");
     rainAlertSent = true;
@@ -153,7 +142,6 @@ void loop() {
     sendTelegramAlert("Soil dried out.");
     soilWetAlertSent = false;
   }
-  */
   
   // Sync state with local Laravel Server on time interval
   unsigned long now = millis();
@@ -203,7 +191,9 @@ void loop() {
       
       http.end();
     } else {
-      Serial.println("[Sync] WiFi disconnected. Waiting for auto-reconnection...");
+      Serial.println("[Sync] WiFi disconnected. Reconnecting...");
+      WiFi.disconnect();
+      WiFi.begin(ssid, password);
     }
     
     // Console debugging logs
@@ -254,7 +244,11 @@ void loop() {
   
   if (currentPumpState != targetPumpState) {
     digitalWrite(PUMP_RELAY_PIN, targetPumpState);
-    // [Note: Offloaded pump change alerts to Laravel Server for full context (website / schedule / tank empty reasons)]
+    if (shouldPumpBeOn) {
+      sendTelegramAlert("The water pump on");
+    } else {
+      sendTelegramAlert("The water pump off");
+    }
   }
   
   delay(10); // Yield to system threads
