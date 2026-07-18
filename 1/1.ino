@@ -17,7 +17,7 @@
 // Custom Laravel API Server URL
 // Replace 192.168.1.100 with the actual IP address of your computer!
 // Both your computer and ESP32 must be on the same local WiFi network.
-const char* server_url = "http://10.1.116.228/watering/public/api/device/sync"; 
+const char* server_url = "http://192.168.1.131/watering/public/api/device/sync"; 
 
 // Telegram Credentials
 const char* TELEGRAM_BOT_TOKEN = "8997402336:AAG_eBIndLODOou-CXGA4PoSK2a6elu4yYA";
