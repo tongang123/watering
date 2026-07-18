@@ -114,9 +114,9 @@ void loop() {
   int rainRaw = digitalRead(RAIN_SENSOR_PIN);
   bool isRaining = (rainRaw == LOW);
   
-  // Water Level Sensor (Active Low: 0 = empty, 1 = OK)
+  // Water Level Sensor (Active High: 1 = empty, 0 = OK)
   int waterRaw = digitalRead(WATER_LEVEL_PIN);
-  bool tankEmpty = (waterRaw == LOW);
+  bool tankEmpty = (waterRaw == HIGH);
   
   // Send Telegram alerts on sensor transition events (One-shot triggers)
   if (isRaining && !rainAlertSent) {
