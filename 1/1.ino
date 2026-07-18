@@ -7,18 +7,17 @@
 #include <WiFiClient.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
+#include <WiFiManager.h> // https://github.com/tzapu/WiFiManager
 #include <ArduinoJson.h> // Ensure you have the ArduinoJson library installed
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
 
-// WiFi Credentials - CHANGE THESE FOR YOUR NETWORK
-const char* ssid = "Zzzzz4";
-const char* password = "12345678l";
+// WiFi credentials are now managed dynamically using WiFiManager captive portal
 
 // Custom Laravel API Server URL
 // Replace 192.168.1.100 with the actual IP address of your computer!
 // Both your computer and ESP32 must be on the same local WiFi network.
-const char* server_url = "http://192.168.1.131/watering/public/api/device/sync"; 
+const char* server_url = "http://10.1.116.228/watering/public/api/device/sync"; 
 
 // Telegram Credentials
 const char* TELEGRAM_BOT_TOKEN = "8997402336:AAG_eBIndLODOou-CXGA4PoSK2a6elu4yYA";
@@ -89,14 +88,23 @@ void setup() {
   Serial.println("=========================================");
   Serial.println();
   
-  // Connect to WiFi network
-  Serial.printf("Connecting to WiFi: %s...\n", ssid);
-  WiFi.begin(ssid, password);
+  // WiFiManager local initialization.
+  WiFiManager wm;
   
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
+  // Set configuration portal timeout to 3 minutes (180 seconds)
+  // so the ESP32 doesn't block indefinitely if power cycled during a power outage.
+  wm.setConfigPortalTimeout(180);
+
+  Serial.println("Starting WiFiManager connection process...");
+  
+  // Automatically connect using saved credentials,
+  // or start an Access Point named "SmartWateringAP"
+  if (!wm.autoConnect("SmartWateringAP")) {
+    Serial.println("Failed to connect to WiFi and config portal timed out. Restarting...");
+    delay(3000);
+    ESP.restart();
   }
+
   Serial.println("\nWiFi Connected successfully!");
   Serial.print("ESP32 IP Address: ");
   Serial.println(WiFi.localIP());
@@ -195,9 +203,7 @@ void loop() {
       
       http.end();
     } else {
-      Serial.println("[Sync] WiFi disconnected. Reconnecting...");
-      WiFi.disconnect();
-      WiFi.begin(ssid, password);
+      Serial.println("[Sync] WiFi disconnected. Waiting for auto-reconnection...");
     }
     
     // Console debugging logs
