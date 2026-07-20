@@ -6,22 +6,17 @@
 #include <WiFi.h>
 #include <WiFiClient.h>
 #include <HTTPClient.h>
-#include <WiFiClientSecure.h>
 #include <ArduinoJson.h> // Ensure you have the ArduinoJson library installed
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
 
 // WiFi Credentials - CHANGE THESE FOR YOUR NETWORK
-const char* ssid = "Kuroserk";
-const char* password = "kak@2025";
+const char* ssid = "LOBBY N5";
+const char* password = "99996666";
 
 // Custom Laravel API Server URL
-// Using your computer's current local Wi-Fi IP address (192.168.1.131)
-const char* server_url = "http://192.168.1.131/watering/public/api/device/sync"; 
-
-// Telegram Credentials
-const char* TELEGRAM_BOT_TOKEN = "8997402336:AAG_eBIndLODOou-CXGA4PoSK2a6elu4yYA";
-const char* TELEGRAM_CHAT_ID = "1764526975";
+// Using your computer's current local Wi-Fi IP address (192.168.1.188)
+const char* server_url = "http://192.168.1.188/watering/public/api/device/sync"; 
 
 // Pin definitions
 const int SOIL_MOISTURE_PIN = 32;  // Analog input
@@ -33,39 +28,12 @@ const int PUMP_RELAY_PIN    = 26;  // Digital output (Pump relay)
 const int PUMP_ON            = HIGH;
 const int PUMP_OFF           = LOW;
 
-// Alert Tracking State Variables
-bool rainAlertSent = false;
-bool tankEmptyAlertSent = false;
-bool soilWetAlertSent = false;
-
 // Manual/Auto State Variables
 String manual_override = "AUTO"; // "AUTO", "ON", "OFF" (synced from local Laravel database)
 
 // Sync / Polling Timing
 unsigned long lastSyncUpdate = 0;
 const unsigned long SYNC_INTERVAL = 3000; // Synchronize with Laravel every 3 seconds
-
-// Sends alerts directly to Telegram bot
-void sendTelegramAlert(String message) {
-  if (WiFi.status() == WL_CONNECTED) {
-    WiFiClientSecure client;
-    client.setInsecure();
-    HTTPClient http;
-    
-    message.replace(" ", "%20");
-    message.replace("!", "%21");
-    String url = String("https://api.telegram.org/bot") + TELEGRAM_BOT_TOKEN + "/sendMessage?chat_id=" + TELEGRAM_CHAT_ID + "&text=" + message;
-    
-    http.begin(client, url);
-    int httpCode = http.GET();
-    if (httpCode > 0) {
-      Serial.println("[Telegram] Alert sent successfully!");
-    } else {
-      Serial.printf("[Telegram] Failed to send alert. Error: %s\n", http.errorToString(httpCode).c_str());
-    }
-    http.end();
-  }
-}
 
 void setup() {
   WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); // Disable brownout detector
@@ -114,34 +82,18 @@ void loop() {
   int rainRaw = digitalRead(RAIN_SENSOR_PIN);
   bool isRaining = (rainRaw == LOW);
   
-  // Water Level Sensor (Active High: 1 = empty, 0 = OK)
-  int waterRaw = digitalRead(WATER_LEVEL_PIN);
-  bool tankEmpty = (waterRaw == HIGH);
-  
-  // Send Telegram alerts on sensor transition events (One-shot triggers)
-  if (isRaining && !rainAlertSent) {
-    sendTelegramAlert("Now it's raining.");
-    rainAlertSent = true;
-  } else if (!isRaining && rainAlertSent) {
-    sendTelegramAlert("Rain stopped.");
-    rainAlertSent = false;
+  // Water Level Sensor (Active High: reads HIGH when dry/empty)
+  // Read the pin 10 times over 50ms to filter out mechanical contact bounce, water ripples, and electrical noise.
+  int waterHighCount = 0;
+  for (int i = 0; i < 10; i++) {
+    if (digitalRead(WATER_LEVEL_PIN) == HIGH) {
+      waterHighCount++;
+    }
+    delay(5);
   }
-  
-  if (tankEmpty && !tankEmptyAlertSent) {
-    sendTelegramAlert("The water Tank is Empty, please refille it.");
-    tankEmptyAlertSent = true;
-  } else if (!tankEmpty && tankEmptyAlertSent) {
-    sendTelegramAlert("Tank refilled.");
-    tankEmptyAlertSent = false;
-  }
-  
-  if (moisture <= 2500 && !soilWetAlertSent) {
-    sendTelegramAlert("This place it wet");
-    soilWetAlertSent = true;
-  } else if (moisture > 2500 && soilWetAlertSent) {
-    sendTelegramAlert("Soil dried out.");
-    soilWetAlertSent = false;
-  }
+  // Consider empty if at least 8 out of 10 samples are HIGH
+  bool tankEmpty = (waterHighCount >= 8);
+  int waterRaw = tankEmpty ? HIGH : LOW; // Debounced state for logging
   
   // Sync state with local Laravel Server on time interval
   unsigned long now = millis();
@@ -223,18 +175,18 @@ void loop() {
   // --- Pump Control Logic ---
   bool shouldPumpBeOn = false;
 
-  if (tankEmpty) {
-    // Safety lock: always turn pump OFF if tank is empty
+  if (tankEmpty || isRaining) {
+    // Safety locks: always turn pump OFF if tank is empty OR if it is raining
     shouldPumpBeOn = false;
   } 
   else {
-    if (manual_override == "AUTO") {
-      shouldPumpBeOn = (moisture > 2500); // ON if soil is dry (above 2500)
-    } 
-    else if (manual_override == "ON") {
+    if (manual_override == "ON") {
+      // Pump is ON if manually turned ON or if the server schedule is active (which sends "ON")
       shouldPumpBeOn = true;
     } 
     else {
+      // If server sends "AUTO" or "OFF", the pump stays OFF. 
+      // Soil moisture is only monitored, not used to trigger the pump.
       shouldPumpBeOn = false;
     }
   }
@@ -244,11 +196,6 @@ void loop() {
   
   if (currentPumpState != targetPumpState) {
     digitalWrite(PUMP_RELAY_PIN, targetPumpState);
-    if (shouldPumpBeOn) {
-      sendTelegramAlert("The water pump on");
-    } else {
-      sendTelegramAlert("The water pump off");
-    }
   }
   
   delay(10); // Yield to system threads

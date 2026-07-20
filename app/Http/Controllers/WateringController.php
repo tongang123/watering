@@ -282,6 +282,24 @@ class WateringController extends Controller
                 }
             }
 
+            // Pump Open (OFF -> ON) Events
+            if ($oldPumpState === 'OFF' && $newPumpState === 'ON') {
+                if ($oldManualOverride === 'AUTO' && $isScheduledWateringActive) {
+                    $this->sendTelegramAlert("The water pump has been turned on by schedule.");
+                } else if ($state->manual_override === 'ON') {
+                    $this->sendTelegramAlert("The water pump has been turned on manually.");
+                } else {
+                    $this->sendTelegramAlert("The water pump has been turned on.");
+                }
+            }
+
+            // Soil Moisture Alerts (Dry > 2500 vs Wet <= 2500)
+            if ($oldMoisture > 2500 && $newMoisture <= 2500) {
+                $this->sendTelegramAlert("This place is wet.");
+            } else if ($oldMoisture <= 2500 && $newMoisture > 2500) {
+                $this->sendTelegramAlert("Soil dried out.");
+            }
+
             // Determine command value sent to ESP32:
             // If scheduled watering matches, return "ON" to override the AUTO sensor threshold.
             // Otherwise return the user's manual_override setting ("AUTO", "ON", "OFF").
