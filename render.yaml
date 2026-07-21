@@ -1,0 +1,43 @@
+# Render Blueprint - Smart Watering
+# https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: smart-watering
+    runtime: docker
+    plan: free
+    region: singapore
+    envVars:
+      - key: APP_NAME
+        value: SmartWatering
+      - key: APP_ENV
+        value: production
+      - key: APP_KEY
+        generateValue: true
+      - key: APP_DEBUG
+        value: "false"
+      - key: APP_URL
+        value: https://smart-watering.onrender.com
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DATABASE_URL
+        fromDatabase:
+          name: watering-db
+          property: connectionString
+      - key: SESSION_DRIVER
+        value: cookie
+      - key: CACHE_STORE
+        value: file
+      - key: QUEUE_CONNECTION
+        value: sync
+      - key: TELEGRAM_BOT_TOKEN
+        value: "8997402336:AAG_eBIndLODOou-CXGA4PoSK2a6elu4yYA"
+      - key: TELEGRAM_CHAT_ID
+        value: "1764526975"
+
+databases:
+  - name: watering-db
+    plan: free
+    region: singapore
+    databaseName: watering
+    user: watering_user

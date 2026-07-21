@@ -14,7 +14,7 @@
     <!-- Chart.js for beautiful charts -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Custom Style Sheet -->
-    <link rel="stylesheet" href="{{ asset('css/dashboard.css') }}">
+    <link rel="stylesheet" href="{{ request()->getBasePath() }}/css/dashboard.css">
 </head>
 <body>
     <div class="background-glows">
@@ -273,8 +273,8 @@
 
     <!-- Script file -->
     <script>
-        const APP_URL = "{{ url('/') }}";
+        const APP_URL = "{{ request()->getSchemeAndHttpHost() }}{{ request()->getBasePath() }}";
     </script>
-    <script src="{{ asset('js/dashboard.js') }}"></script>
+    <script src="{{ request()->getBasePath() }}/js/dashboard.js"></script>
 </body>
 </html>

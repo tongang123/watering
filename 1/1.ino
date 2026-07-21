@@ -4,29 +4,28 @@
 // =======================================================================
 
 #include <WiFi.h>
-#include <WiFiClient.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h> // Ensure you have the ArduinoJson library installed
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
 
-// WiFi Credentials - CHANGE THESE FOR YOUR NETWORK
-const char* ssid = "LOBBY N5";
-const char* password = "99996666";
+// WiFi Credentials
+const char* ssid     = "Kuroserk";
+const char* password = "kak@2025";
 
-// Custom Laravel API Server URL
-// Using your computer's current local Wi-Fi IP address (192.168.1.188)
-const char* server_url = "http://192.168.1.188/watering/public/api/device/sync"; 
+// Custom Laravel API Server URL (Pinggy Tunnel URL for local php artisan serve - HTTPS)
+const char* server_url = "https://rjqdv-103-216-49-138.run.pinggy-free.link/api/device/sync";
 
-// Pin definitions
-const int SOIL_MOISTURE_PIN = 32;  // Analog input
-const int RAIN_SENSOR_PIN   = 33;  // Digital input
-const int WATER_LEVEL_PIN   = 14;  // Digital input (Water level sensor)
+// Pin definitions (Updated as per user's wiring setup)
+const int SOIL_MOISTURE_PIN = 34;  // Analog input
+const int RAIN_SENSOR_PIN   = 25;  // Digital input
+const int WATER_LEVEL_PIN   = 27;  // Digital input (Water level sensor)
 const int PUMP_RELAY_PIN    = 26;  // Digital output (Pump relay)
 
-// Relay logic (Active High)
-const int PUMP_ON            = HIGH;
-const int PUMP_OFF           = LOW;
+// Relay logic (Active LOW - relay turns ON when pin is LOW)
+const int PUMP_ON            = LOW;
+const int PUMP_OFF           = HIGH;
 
 // Manual/Auto State Variables
 String manual_override = "AUTO"; // "AUTO", "ON", "OFF" (synced from local Laravel database)
@@ -37,12 +36,13 @@ const unsigned long SYNC_INTERVAL = 3000; // Synchronize with Laravel every 3 se
 
 void setup() {
   WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); // Disable brownout detector
+
+  // *** Set relay pin FIRST before anything else to prevent boot-time float triggering ***
+  pinMode(PUMP_RELAY_PIN, OUTPUT);
+  digitalWrite(PUMP_RELAY_PIN, PUMP_OFF); // Ensure pump is OFF immediately on boot
+
   Serial.begin(115200);
   delay(1000);
-  
-  // Set relay pin and turn pump OFF immediately
-  pinMode(PUMP_RELAY_PIN, OUTPUT);
-  digitalWrite(PUMP_RELAY_PIN, PUMP_OFF);
   
   // Configure input pins
   pinMode(RAIN_SENSOR_PIN, INPUT_PULLUP);
@@ -57,16 +57,26 @@ void setup() {
   Serial.println();
   
   // Connect to WiFi network
-  Serial.printf("Connecting to WiFi: %s...\n", ssid);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(ssid, password);
-  
-  while (WiFi.status() != WL_CONNECTED) {
+
+  Serial.print("Connecting to WiFi");
+  int attempts = 0;
+  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
     delay(500);
     Serial.print(".");
+    attempts++;
   }
-  Serial.println("\nWiFi Connected successfully!");
-  Serial.print("ESP32 IP Address: ");
-  Serial.println(WiFi.localIP());
+
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("\nFailed to connect to WiFi. Restarting ESP32...");
+    delay(3000);
+    ESP.restart();
+  } else {
+    Serial.println("\nWiFi Connected successfully!");
+    Serial.print("ESP32 IP Address: ");
+    Serial.println(WiFi.localIP());
+  }
 }
 
 void loop() {
@@ -82,18 +92,18 @@ void loop() {
   int rainRaw = digitalRead(RAIN_SENSOR_PIN);
   bool isRaining = (rainRaw == LOW);
   
-  // Water Level Sensor (Active High: reads HIGH when dry/empty)
+  // Water Level Sensor (Standard float switch: reads LOW when water is present/floating, HIGH when empty/dry)
   // Read the pin 10 times over 50ms to filter out mechanical contact bounce, water ripples, and electrical noise.
-  int waterHighCount = 0;
+  int waterLowCount = 0;
   for (int i = 0; i < 10; i++) {
-    if (digitalRead(WATER_LEVEL_PIN) == HIGH) {
-      waterHighCount++;
+    if (digitalRead(WATER_LEVEL_PIN) == LOW) {
+      waterLowCount++;
     }
     delay(5);
   }
-  // Consider empty if at least 8 out of 10 samples are HIGH
-  bool tankEmpty = (waterHighCount >= 8);
-  int waterRaw = tankEmpty ? HIGH : LOW; // Debounced state for logging
+  // Consider empty if at least 8 out of 10 samples are HIGH (i.e. LOW samples are <= 2)
+  bool tankEmpty = (waterLowCount <= 2);
+  int waterRaw = digitalRead(WATER_LEVEL_PIN); // True raw pin state for debugging
   
   // Sync state with local Laravel Server on time interval
   unsigned long now = millis();
@@ -105,6 +115,7 @@ void loop() {
       HTTPClient http;
       
       http.begin(client, server_url);
+      http.setTimeout(3000); // 3 seconds timeout to prevent freezing the loop if the server is offline
       http.addHeader("Content-Type", "application/json");
       
       // Build JSON document (compatible with ArduinoJson 6 & 7)
@@ -143,9 +154,7 @@ void loop() {
       
       http.end();
     } else {
-      Serial.println("[Sync] WiFi disconnected. Reconnecting...");
-      WiFi.disconnect();
-      WiFi.begin(ssid, password);
+      Serial.println("[Sync] WiFi disconnected. ESP32 auto-reconnecting...");
     }
     
     // Console debugging logs
