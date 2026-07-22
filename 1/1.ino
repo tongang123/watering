@@ -92,7 +92,7 @@ void loop() {
   int rainRaw = digitalRead(RAIN_SENSOR_PIN);
   bool isRaining = (rainRaw == LOW);
   
-  // Water Level Sensor (Float switch: reads LOW when empty/out of water, HIGH when full/floating)
+  // Water Level Sensor (Float switch: reads LOW when submerged in water/OK, HIGH when out of water/EMPTY)
   // Read the pin 10 times over 50ms to filter out contact bounce and noise.
   int waterLowCount = 0;
   for (int i = 0; i < 10; i++) {
@@ -101,8 +101,8 @@ void loop() {
     }
     delay(5);
   }
-  // Tank is EMPTY if at least 8 out of 10 samples are LOW
-  bool tankEmpty = (waterLowCount >= 8);
+  // Tank is EMPTY if pin is HIGH (i.e. LOW samples are <= 2)
+  bool tankEmpty = (waterLowCount <= 2);
   int waterRaw = digitalRead(WATER_LEVEL_PIN); // True raw pin state for debugging
   
   // Sync state with local Laravel Server on time interval
