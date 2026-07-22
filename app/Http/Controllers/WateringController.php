@@ -272,8 +272,8 @@ class WateringController extends Controller
 
                     if ($oldManualOverride === 'AUTO' && $wasScheduleActiveRecently && !$isScheduledWateringActive) {
                         $this->sendTelegramAlert("The water pump has been turned off because the time is up.");
-                    } else if ($oldManualOverride === 'AUTO' && $oldMoisture > 2500 && $newMoisture <= 2500 && !$wasScheduleActiveRecently) {
-                        // Soil moisture turned wet under Auto mode (went below 2500 threshold)
+                    } else if ($oldManualOverride === 'AUTO' && $oldMoisture < 1500 && $newMoisture >= 2500 && !$wasScheduleActiveRecently) {
+                        // Soil moisture turned wet under Auto mode (went above 2500 threshold)
                         $this->sendTelegramAlert("The water pump has been turned off because the soil is sufficiently wet.");
                     } else if ($state->manual_override === 'OFF') {
                         // Turned off via website (manual switch OFF or AUTO mode switch OFF)
@@ -293,10 +293,10 @@ class WateringController extends Controller
                 }
             }
 
-            // Soil Moisture Alerts (Dry > 2500 vs Wet <= 2500)
-            if ($oldMoisture > 2500 && $newMoisture <= 2500) {
+            // Soil Moisture Alerts (Dry < 1500 vs Wet >= 2500)
+            if ($oldMoisture < 1500 && $newMoisture >= 2500) {
                 $this->sendTelegramAlert("This place is wet.");
-            } else if ($oldMoisture <= 2500 && $newMoisture > 2500) {
+            } else if ($oldMoisture >= 2500 && $newMoisture < 1500) {
                 $this->sendTelegramAlert("Soil dried out.");
             }
 

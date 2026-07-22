@@ -6,16 +6,13 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
-#include <ArduinoJson.h> // Ensure you have the ArduinoJson library installed
+#include <ArduinoJson.h>  // Ensure you have the ArduinoJson library installed
+#include <WiFiManager.h>  // WiFiManager by tzapu (install via Library Manager)
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
 
-// WiFi Credentials
-const char* ssid     = "Kuroserk";
-const char* password = "kak@2025";
-
-// Custom Laravel API Server URL (Pinggy Tunnel URL for local php artisan serve - HTTPS)
-const char* server_url = "https://rjqdv-103-216-49-138.run.pinggy-free.link/api/device/sync";
+// Custom Laravel API Server URL (Render - Production)
+const char* server_url = "https://smart-watering.onrender.com/api/device/sync";
 
 // Pin definitions (Updated as per user's wiring setup)
 const int SOIL_MOISTURE_PIN = 34;  // Analog input
@@ -23,9 +20,10 @@ const int RAIN_SENSOR_PIN   = 25;  // Digital input
 const int WATER_LEVEL_PIN   = 27;  // Digital input (Water level sensor)
 const int PUMP_RELAY_PIN    = 26;  // Digital output (Pump relay)
 
-// Relay logic (Active LOW - relay turns ON when pin is LOW)
-const int PUMP_ON            = LOW;
-const int PUMP_OFF           = HIGH;
+// Relay logic (Active HIGH - relay turns ON when pin is HIGH)
+const int PUMP_ON  = HIGH; // Relay Energized -> Pump ON
+const int PUMP_OFF = LOW;  // Relay De-energized -> Pump OFF
+
 
 // Manual/Auto State Variables
 String manual_override = "AUTO"; // "AUTO", "ON", "OFF" (synced from local Laravel database)
@@ -56,27 +54,29 @@ void setup() {
   Serial.println("=========================================");
   Serial.println();
   
-  // Connect to WiFi network
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(ssid, password);
+  // --- WiFiManager: Captive Portal for WiFi Configuration ---
+  // If no saved WiFi credentials (or saved network is unreachable),
+  // the ESP32 creates an Access Point named "SmartWatering-Setup".
+  // Connect to it with your phone/laptop and a captive portal will
+  // open automatically for you to select and enter your WiFi credentials.
+  // Credentials are saved to flash and reused on subsequent boots.
+  WiFiManager wm;
 
-  Serial.print("Connecting to WiFi");
-  int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
-    delay(500);
-    Serial.print(".");
-    attempts++;
-  }
+  // Auto-connect: tries saved credentials first, opens AP portal if that fails.
+  // Timeout after 120 seconds of portal inactivity, then restart.
+  wm.setConfigPortalTimeout(120);
 
-  if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("\nFailed to connect to WiFi. Restarting ESP32...");
+  bool connected = wm.autoConnect("SmartWatering-Setup");
+
+  if (!connected) {
+    Serial.println("\nFailed to connect via WiFiManager. Restarting ESP32...");
     delay(3000);
     ESP.restart();
-  } else {
-    Serial.println("\nWiFi Connected successfully!");
-    Serial.print("ESP32 IP Address: ");
-    Serial.println(WiFi.localIP());
   }
+
+  Serial.println("\nWiFi Connected successfully!");
+  Serial.print("ESP32 IP Address: ");
+  Serial.println(WiFi.localIP());
 }
 
 void loop() {
@@ -92,8 +92,8 @@ void loop() {
   int rainRaw = digitalRead(RAIN_SENSOR_PIN);
   bool isRaining = (rainRaw == LOW);
   
-  // Water Level Sensor (Standard float switch: reads LOW when water is present/floating, HIGH when empty/dry)
-  // Read the pin 10 times over 50ms to filter out mechanical contact bounce, water ripples, and electrical noise.
+  // Water Level Sensor (Float switch: reads LOW when empty/out of water, HIGH when full/floating)
+  // Read the pin 10 times over 50ms to filter out contact bounce and noise.
   int waterLowCount = 0;
   for (int i = 0; i < 10; i++) {
     if (digitalRead(WATER_LEVEL_PIN) == LOW) {
@@ -101,8 +101,8 @@ void loop() {
     }
     delay(5);
   }
-  // Consider empty if at least 8 out of 10 samples are HIGH (i.e. LOW samples are <= 2)
-  bool tankEmpty = (waterLowCount <= 2);
+  // Tank is EMPTY if at least 8 out of 10 samples are LOW
+  bool tankEmpty = (waterLowCount >= 8);
   int waterRaw = digitalRead(WATER_LEVEL_PIN); // True raw pin state for debugging
   
   // Sync state with local Laravel Server on time interval
@@ -111,7 +111,8 @@ void loop() {
     lastSyncUpdate = now;
     
     if (WiFi.status() == WL_CONNECTED) {
-      WiFiClient client;
+      WiFiClientSecure client;
+      client.setInsecure(); // Skip certificate verification for HTTPS
       HTTPClient http;
       
       http.begin(client, server_url);
@@ -160,9 +161,9 @@ void loop() {
     // Console debugging logs
     Serial.println("=========================================");
     Serial.printf("  SOIL MOISTURE : %d", moisture);
-    if (moisture > 2500) {
+    if (moisture < 1500) {
       Serial.println("  [DRY - needs water]");
-    } else if (moisture > 1500) {
+    } else if (moisture < 2500) {
       Serial.println("  [MOIST]");
     } else {
       Serial.println("  [WET]");

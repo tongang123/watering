@@ -183,9 +183,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // 1. Update Soil Moisture Gauge
                 const moistureVal = v.v2;
-                const minWet = 1000;
-                const maxDry = 4095;
-                let pct = Math.round(((maxDry - moistureVal) / (maxDry - minWet)) * 100);
+                const minDry = 100;
+                const maxWet = 3000;
+                let pct = Math.round(((moistureVal - minDry) / (maxWet - minDry)) * 100);
                 pct = Math.max(0, Math.min(100, pct)); // clamp 0-100
 
                 moisturePercentage.textContent = `${pct}%`;
@@ -194,11 +194,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 const offset = 314 - (pct / 100) * 314;
                 moistureGaugeFill.style.strokeDashoffset = offset;
 
-                if (moistureVal > 2500) {
+                if (moistureVal < 1500) {
                     moistureLabel.textContent = 'DRY';
                     moistureLabel.style.color = 'var(--accent-amber)';
                     moistureGaugeFill.style.stroke = 'var(--accent-amber)';
-                } else if (moistureVal > 1500) {
+                } else if (moistureVal < 2500) {
                     moistureLabel.textContent = 'MOIST';
                     moistureLabel.style.color = 'var(--accent-blue)';
                     moistureGaugeFill.style.stroke = 'var(--accent-blue)';
