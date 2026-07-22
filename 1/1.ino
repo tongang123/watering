@@ -161,9 +161,9 @@ void loop() {
     // Console debugging logs
     Serial.println("=========================================");
     Serial.printf("  SOIL MOISTURE : %d", moisture);
-    if (moisture > 2500) {
+    if (moisture < 1500) {
       Serial.println("  [DRY - needs water]");
-    } else if (moisture > 1500) {
+    } else if (moisture < 2500) {
       Serial.println("  [MOIST]");
     } else {
       Serial.println("  [WET]");
