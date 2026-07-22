@@ -98,23 +98,25 @@ document.addEventListener('DOMContentLoaded', () => {
         autoModeToggle.disabled = false;
     });
 
-    manualPumpToggle.addEventListener('change', async (e) => {
-        const isChecked = e.target.checked;
-        const targetValue = isChecked ? 1 : 0;
-        
-        manualPumpToggle.disabled = true;
-        addLog(`Sending command: Turn Pump ${isChecked ? 'ON' : 'OFF'}...`, 'control');
-        
-        const success = await sendControlCommand('V0', targetValue);
-        if (success) {
-            addLog(`Manual command: Pump turned ${isChecked ? 'ON' : 'OFF'}.`, 'control');
-            updateDashboard(true);
-        } else {
-            addLog(`Failed to update pump state.`, 'alert');
-            manualPumpToggle.checked = !isChecked; // Revert
-        }
-        manualPumpToggle.disabled = false;
-    });
+    if (manualPumpToggle) {
+        manualPumpToggle.addEventListener('change', async (e) => {
+            const isChecked = e.target.checked;
+            const targetValue = isChecked ? 1 : 0;
+            
+            manualPumpToggle.disabled = true;
+            addLog(`Sending command: Turn Pump ${isChecked ? 'ON' : 'OFF'}...`, 'control');
+            
+            const success = await sendControlCommand('V0', targetValue);
+            if (success) {
+                addLog(`Manual command: Pump turned ${isChecked ? 'ON' : 'OFF'}.`, 'control');
+                updateDashboard(true);
+            } else {
+                addLog(`Failed to update pump state.`, 'alert');
+                manualPumpToggle.checked = !isChecked; // Revert
+            }
+            manualPumpToggle.disabled = false;
+        });
+    }
 
     clearLogBtn.addEventListener('click', () => {
         localStorage.removeItem('aquaflow_logs');
@@ -182,10 +184,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 detectStateChanges(v);
 
                 // 1. Update Soil Moisture Gauge
+                // Calibration for standard analog/capacitive soil moisture sensor:
+                // Dry in Air: high ADC reading (~3200 to 4095) -> 0% moisture (DRY)
+                // Wet in Water: low ADC reading (~1000 to 1500) -> 100% moisture (WET)
                 const moistureVal = v.v2;
-                const minDry = 100;
-                const maxWet = 3000;
-                let pct = Math.round(((moistureVal - minDry) / (maxWet - minDry)) * 100);
+                const dryVal = 4095; // Air / Dry threshold (0%)
+                const wetVal = 1000; // Water / Wet threshold (100%)
+                let pct = Math.round(((dryVal - moistureVal) / (dryVal - wetVal)) * 100);
                 pct = Math.max(0, Math.min(100, pct)); // clamp 0-100
 
                 moisturePercentage.textContent = `${pct}%`;
@@ -194,11 +199,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 const offset = 314 - (pct / 100) * 314;
                 moistureGaugeFill.style.strokeDashoffset = offset;
 
-                if (moistureVal < 1500) {
+                if (moistureVal > 2500) {
                     moistureLabel.textContent = 'DRY';
                     moistureLabel.style.color = 'var(--accent-amber)';
                     moistureGaugeFill.style.stroke = 'var(--accent-amber)';
-                } else if (moistureVal < 2500) {
+                } else if (moistureVal > 1500) {
                     moistureLabel.textContent = 'MOIST';
                     moistureLabel.style.color = 'var(--accent-blue)';
                     moistureGaugeFill.style.stroke = 'var(--accent-blue)';
@@ -225,7 +230,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // 3. Update Water Supply (Tank Level)
                 const isTankEmpty = (v.v4 === 1);
-                tankRawPin.textContent = isTankEmpty ? 'HIGH (Empty)' : 'LOW (OK)';
+                tankRawPin.textContent = isTankEmpty ? 'LOW (Empty)' : 'HIGH (OK)';
                 if (isTankEmpty) {
                     tankWarningBanner.classList.remove('hidden');
                     tankWaterFill.style.height = '5%';
@@ -258,22 +263,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // 5. Update Control Toggles
                 const isAutoMode = (v.v1 === 1);
-                autoModeToggle.checked = isAutoMode;
-                manualPumpToggle.checked = isPumpOn;
+                if (autoModeToggle) autoModeToggle.checked = isAutoMode;
+                if (manualPumpToggle) {
+                    manualPumpToggle.checked = isPumpOn;
 
-                if (isAutoMode) {
-                    manualPumpToggle.disabled = true;
-                    manualControlRow.classList.add('disabled');
-                    manualPumpHelp.textContent = 'Override inactive. Pump managed automatically by sensors & schedules.';
-                } else {
-                    if (isTankEmpty) {
+                    if (isAutoMode) {
                         manualPumpToggle.disabled = true;
-                        manualControlRow.classList.add('disabled');
-                        manualPumpHelp.textContent = 'Pump disabled: Safety lock active (Water tank empty).';
+                        if (manualControlRow) manualControlRow.classList.add('disabled');
+                        if (manualPumpHelp) manualPumpHelp.textContent = 'Override inactive. Pump managed automatically by sensors & schedules.';
                     } else {
-                        manualPumpToggle.disabled = false;
-                        manualControlRow.classList.remove('disabled');
-                        manualPumpHelp.textContent = 'Manually toggle water pump ON/OFF.';
+                        if (isTankEmpty) {
+                            manualPumpToggle.disabled = true;
+                            if (manualControlRow) manualControlRow.classList.add('disabled');
+                            if (manualPumpHelp) manualPumpHelp.textContent = 'Pump disabled: Safety lock active (Water tank empty).';
+                        } else {
+                            manualPumpToggle.disabled = false;
+                            if (manualControlRow) manualControlRow.classList.remove('disabled');
+                            if (manualPumpHelp) manualPumpHelp.textContent = 'Manually toggle water pump ON/OFF.';
+                        }
                     }
                 }
 

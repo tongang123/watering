@@ -184,25 +184,9 @@
                                 </label>
                             </div>
                         </div>
-
-                        <hr class="control-divider">
-
-                        <!-- PUMP MANUAL CONTROL -->
-                        <div class="control-row" id="manual-control-row">
-                            <div class="control-desc">
-                                <span class="control-title">Manual Pump Switch</span>
-                                <span class="control-help" id="manual-pump-help">Manually override and trigger watering. Disabled in Auto mode.</span>
-                            </div>
-                            <div class="toggle-switch-container">
-                                <label class="switch">
-                                    <input type="checkbox" id="manual-pump-toggle" disabled>
-                                    <span class="slider round"></span>
-                                </label>
-                            </div>
-                        </div>
                     </div>
                     <div class="card-footer bg-light-card">
-                        <span class="footer-note info"><i class="fa-solid fa-circle-info"></i> Auto Mode automatically overrides Manual state.</span>
+                        <span class="footer-note info"><i class="fa-solid fa-circle-info"></i> System operates automatically based on sensor readings and schedules.</span>
                     </div>
                 </div>
 

@@ -20,6 +20,11 @@ const int RAIN_SENSOR_PIN   = 25;  // Digital input
 const int WATER_LEVEL_PIN   = 27;  // Digital input (Water level sensor)
 const int PUMP_RELAY_PIN    = 26;  // Digital output (Pump relay)
 
+// Water Level Sensor Polarity:
+// LOW  = Out of water / float DOWN (Tank EMPTY - switch closed to GND or NC)
+// HIGH = Submerged in water / float UP (Tank OK - switch open)
+const int WATER_EMPTY_PIN_STATE = LOW;
+
 // Relay logic (Active HIGH - relay turns ON when pin is HIGH)
 const int PUMP_ON  = HIGH; // Relay Energized -> Pump ON
 const int PUMP_OFF = LOW;  // Relay De-energized -> Pump OFF
@@ -92,17 +97,19 @@ void loop() {
   int rainRaw = digitalRead(RAIN_SENSOR_PIN);
   bool isRaining = (rainRaw == LOW);
   
-  // Water Level Sensor (Float switch: reads HIGH when in water/OK, LOW when out of water/EMPTY)
+  // Water Level Sensor (Float switch with INPUT_PULLUP)
+  // Standard float switch: Submerged in water -> Float UP -> Contact CLOSED to GND -> Pin LOW (Tank OK)
+  //                       Out of water -> Float DOWN -> Contact OPEN -> Pin HIGH via pullup (Tank EMPTY)
   // Read the pin 10 times over 50ms to filter out contact bounce and noise.
-  int waterLowCount = 0;
+  int waterEmptyCount = 0;
   for (int i = 0; i < 10; i++) {
-    if (digitalRead(WATER_LEVEL_PIN) == LOW) {
-      waterLowCount++;
+    if (digitalRead(WATER_LEVEL_PIN) == WATER_EMPTY_PIN_STATE) {
+      waterEmptyCount++;
     }
     delay(5);
   }
-  // Tank is EMPTY if pin is LOW (waterLowCount >= 8)
-  bool tankEmpty = (waterLowCount >= 8);
+  // Tank is EMPTY if pin state matches WATER_EMPTY_PIN_STATE (waterEmptyCount >= 8)
+  bool tankEmpty = (waterEmptyCount >= 8);
   int waterRaw = digitalRead(WATER_LEVEL_PIN); // True raw pin state for debugging
   
   // Sync state with local Laravel Server on time interval
@@ -161,9 +168,9 @@ void loop() {
     // Console debugging logs
     Serial.println("=========================================");
     Serial.printf("  SOIL MOISTURE : %d", moisture);
-    if (moisture < 1500) {
+    if (moisture > 2500) {
       Serial.println("  [DRY - needs water]");
-    } else if (moisture < 2500) {
+    } else if (moisture > 1500) {
       Serial.println("  [MOIST]");
     } else {
       Serial.println("  [WET]");
@@ -174,7 +181,7 @@ void loop() {
       isRaining ? "YES, RAINING" : "NO RAIN");
     
     Serial.printf("  WATER LEVEL   : pin=%s -> Tank %s\n",
-      waterRaw == LOW ? "LOW" : "HIGH",
+      waterRaw == LOW ? "LOW (Empty)" : "HIGH (OK)",
       tankEmpty ? "EMPTY" : "OK");
       
     Serial.printf("  PUMP MODE     : %s\n", manual_override.c_str());
